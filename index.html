@@ -1,0 +1,446 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Hào Khí Đại Cồ Việt - Đinh Bộ Lĩnh & Danh Nhân Việt Nam</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@400;700;900&family=Inter:wght@300;400;500;600&display=swap" rel="stylesheet">
+    
+    <style>
+        :root {
+            --imperial-red: #8B0000;
+            --gold: #D4AF37;
+            --parchment: #f4f1ea;
+        }
+        body {
+            font-family: 'Inter', sans-serif;
+            scroll-behavior: smooth;
+            background-color: var(--parchment);
+        }
+        h1, h2, h3, h4, .font-serif {
+            font-family: 'Playfair Display', serif;
+        }
+        .bg-imperial-red { background-color: var(--imperial-red); }
+        .text-imperial-red { color: var(--imperial-red); }
+        .border-gold { border-color: var(--gold); }
+        .text-gold { color: var(--gold); }
+        
+        /* Custom Scrollbar cho vùng Chat - Đảm bảo lướt lên xuống mượt mà */
+        .chat-scroll-area::-webkit-scrollbar {
+            width: 5px;
+        }
+        .chat-scroll-area::-webkit-scrollbar-track {
+            background: rgba(0,0,0,0.05);
+        }
+        .chat-scroll-area::-webkit-scrollbar-thumb {
+            background: var(--gold);
+            border-radius: 10px;
+        }
+        .chat-scroll-area::-webkit-scrollbar-thumb:hover {
+            background: var(--imperial-red);
+        }
+
+        /* Animations */
+        @keyframes fadeInScale {
+            from { opacity: 0; transform: scale(0.9) translateY(20px); }
+            to { opacity: 1; transform: scale(1) translateY(0); }
+        }
+        .animate-chat-window {
+            animation: fadeInScale 0.3s cubic-bezier(0.34, 1.56, 0.64, 1);
+        }
+        
+        .line-clamp-2 {
+            display: -webkit-box;
+            -webkit-line-clamp: 2;
+            -webkit-box-orient: vertical;
+            overflow: hidden;
+        }
+    </style>
+
+    <script type="importmap">
+{
+  "imports": {
+    "react": "https://esm.sh/react@^18.2.0",
+    "react-dom/": "https://esm.sh/react-dom@^18.2.0/",
+    "@google/genai": "https://esm.sh/@google/genai@^1.36.0",
+    "react/": "https://esm.sh/react@^19.2.3/"
+  }
+}
+</script>
+</head>
+<body>
+    <div id="root"></div>
+
+    <!-- Load React and Babel via CDN for single-file operation -->
+    <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+    
+    <script type="text/babel" data-type="module">
+        import React, { useState, useEffect, useRef } from 'react';
+        import ReactDOM from 'react-dom/client';
+        import { GoogleGenAI } from "@google/genai";
+
+        // --- CONSTANTS & DATA ---
+        const HISTORICAL_FIGURES = [
+            { id: 'hung-vuong', name: 'Hùng Vương', era: 'Hồng Bàng', description: 'Các vị vua dựng nước Văn Lang, tổ tiên chung của dân tộc.', imageUrl: 'https://images.baoangiang.com.vn/image/fckeditor/upload/2024/20240417/images/vua-hung-10421458.webp' },
+            { id: 'hai-ba-trung', name: 'Hai Bà Trưng', era: 'Thế kỷ I', description: 'Nữ anh hùng khởi nghĩa chống ách đô hộ Đông Hán.', imageUrl: 'https://cdn.luatminhkhue.vn/lmk/article/2023/Abt%20(23)(4).png' },
+            { id: 'ngo-quyen', name: 'Ngô Quyền', era: 'Thế kỷ X', description: 'Chiến thắng Bạch Đằng năm 938, mở đầu kỷ nguyên độc lập.', imageUrl: 'https://cdn.eva.vn/upload/4-2024/images/tienpv/quiz240x160/1735321254-792-thumbnail-width857height571.jpg' },
+            { id: 'dinh-tien-hoang', name: 'Đinh Tiên Hoàng', era: 'Thế kỷ X', description: 'Vạn Thắng Vương dẹp loạn 12 sứ quân, đặt quốc hiệu Đại Cồ Việt.', imageUrl: 'https://vcdn1-vnexpress.vnecdn.net/2018/05/13/dinh-bo-linh-1-7669-1484704013-7803-1526185538.jpg?w=680&h=0&q=100&dpr=2&fit=crop&s=1H5pyVvBc-elH9bkAGCyXA' },
+            { id: 'ly-thuong-kiet', name: 'Lý Thường Kiệt', era: 'Nhà Lý', description: 'Tác giả "Nam Quốc Sơn Hà", danh tướng phá Tống bình Chiêm.', imageUrl: 'https://hoangthanhthanglong.vn/wp-content/uploads/2023/05/ly-thuong-kiet.jpg' },
+            { id: 'tran-hung-dao', name: 'Trần Hưng Đạo', era: 'Nhà Trần', description: 'Hưng Đạo Đại Vương, ba lần đại thắng quân Nguyên Mông.', imageUrl: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/95/Statue_of_Tran_Hung_Dao_at_Me_Linh_Square.jpg/250px-Statue_of_Tran_Hung_Dao_at_Me_Linh_Square.jpg' },
+            { id: 'nguyen-trai', name: 'Nguyễn Trãi', era: 'Nhà Hậu Lê', description: 'Danh nhân văn hóa thế giới, tác giả "Bình Ngô Đại Cáo".', imageUrl: 'https://jonathanvankin.com/wp-content/uploads/2018/11/tac-gia-nguyen-trai-mot-net-chinh-trong-cuoc-doi-va-su-nghiep-1-e1541994154625.jpg' },
+            { id: 'ho-chi-minh', name: 'Hồ Chí Minh', era: 'Hiện đại', description: 'Lãnh tụ vĩ đại, người khai sinh nước Việt Nam Dân chủ Cộng hòa.', imageUrl: 'https://noibo.kiengiang.dcs.vn/uploads/news/2025_04/30.11tt-hcm.jpg' }
+        ];
+
+        const QUIZ_QUESTIONS = [
+            { id: 1, question: "Đinh Bộ Lĩnh dẹp loạn bao nhiêu sứ quân?", options: ["9 sứ quân", "12 sứ quân", "15 sứ quân", "21 sứ quân"], correctAnswer: 1, explanation: "Đinh Bộ Lĩnh có công dẹp loạn 12 sứ quân để thống nhất đất nước." },
+            { id: 2, question: "Quốc hiệu nước ta thời Đinh là gì?", options: ["Văn Lang", "Đại Việt", "Đại Cồ Việt", "Âu Lạc"], correctAnswer: 2, explanation: "Sau khi lên ngôi, Đinh Tiên Hoàng đặt quốc hiệu là Đại Cồ Việt." }
+        ];
+
+        // --- COMPONENTS ---
+
+        const AIChat = ({ figures }) => {
+            const [isOpen, setIsOpen] = useState(false);
+            const [messages, setMessages] = useState([
+                { role: 'model', text: 'Chào bạn! Tôi là trợ lý sử học. Bạn có muốn biết thêm về Đinh Tiên Hoàng hay vị anh hùng nào khác không?' }
+            ]);
+            const [input, setInput] = useState('');
+            const [isLoading, setIsLoading] = useState(false);
+            const scrollRef = useRef(null);
+
+            useEffect(() => {
+                if (scrollRef.current) {
+                    scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
+                }
+            }, [messages, isLoading]);
+
+            const handleSend = async () => {
+                if (!input.trim() || isLoading) return;
+                const userMsg = { role: 'user', text: input };
+                setMessages(prev => [...prev, userMsg]);
+                setInput('');
+                setIsLoading(true);
+
+                try {
+                    const ai = new GoogleGenAI({ apiKey: process.env.API_KEY });
+                    const context = figures.map(f => `- ${f.name} (${f.era}): ${f.description}`).join('\n');
+                    const response = await ai.models.generateContent({
+                        model: 'gemini-3-flash-preview',
+                        contents: [{ parts: [{ text: input }] }],
+                        config: {
+                            systemInstruction: `Bạn là trợ lý sử học Việt Nam lỗi lạc. Hãy trả lời ngắn gọn, hào hùng và chính xác. Đây là các nhân vật trong thư viện:\n${context}`
+                        }
+                    });
+                    setMessages(prev => [...prev, { role: 'model', text: response.text || 'Tôi đang suy ngẫm thêm...' }]);
+                } catch (err) {
+                    setMessages(prev => [...prev, { role: 'model', text: 'Sử sách đang bị thất lạc, vui lòng thử lại sau!' }]);
+                } finally {
+                    setIsLoading(false);
+                }
+            };
+
+            return (
+                <div className="fixed bottom-6 right-6 z-50">
+                    {isOpen && (
+                        <div className="absolute bottom-16 right-0 w-72 md:w-80 bg-white rounded-2xl shadow-2xl border border-gold overflow-hidden flex flex-col animate-chat-window">
+                            <div className="bg-imperial-red p-4 text-white flex justify-between items-center">
+                                <div className="flex items-center gap-2">
+                                    <div className="w-2 h-2 bg-green-400 rounded-full animate-pulse"></div>
+                                    <span className="font-bold text-xs uppercase tracking-widest">Sử Việt AI</span>
+                                </div>
+                                <button onClick={() => setIsOpen(false)} className="hover:rotate-90 transition-transform">✕</button>
+                            </div>
+                            
+                            {/* VÙNG CUỘN TIN NHẮN - CÓ THỂ LƯỚT LÊN XUỐNG */}
+                            <div 
+                                ref={scrollRef} 
+                                className="h-80 overflow-y-auto p-4 space-y-4 bg-stone-50 chat-scroll-area"
+                            >
+                                {messages.map((m, i) => (
+                                    <div key={i} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
+                                        <div className={`max-w-[85%] px-3 py-2 rounded-xl text-xs leading-relaxed shadow-sm ${
+                                            m.role === 'user' ? 'bg-imperial-red text-white rounded-tr-none' : 'bg-white text-gray-800 border rounded-tl-none'
+                                        }`}>
+                                            {m.text}
+                                        </div>
+                                    </div>
+                                ))}
+                                {isLoading && (
+                                    <div className="flex gap-1">
+                                        <div className="w-1.5 h-1.5 bg-gold rounded-full animate-bounce"></div>
+                                        <div className="w-1.5 h-1.5 bg-gold rounded-full animate-bounce [animation-delay:0.2s]"></div>
+                                        <div className="w-1.5 h-1.5 bg-gold rounded-full animate-bounce [animation-delay:0.4s]"></div>
+                                    </div>
+                                )}
+                            </div>
+
+                            <div className="p-3 bg-white border-t flex gap-2">
+                                <input 
+                                    className="flex-1 bg-stone-100 rounded-full px-4 py-2 text-xs outline-none focus:ring-1 focus:ring-gold"
+                                    placeholder="Hỏi về lịch sử..."
+                                    value={input}
+                                    onChange={e => setInput(e.target.value)}
+                                    onKeyDown={e => e.key === 'Enter' && handleSend()}
+                                />
+                                <button 
+                                    onClick={handleSend}
+                                    className="bg-imperial-red text-white p-2 rounded-full hover:scale-105 active:scale-95 transition-all shadow-md"
+                                >
+                                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M5 10l7-7m0 0l7 7m-7-7v18" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/></svg>
+                                </button>
+                            </div>
+                        </div>
+                    )}
+                    
+                    <button 
+                        onClick={() => setIsOpen(!isOpen)}
+                        className="w-14 h-14 rounded-full bg-imperial-red text-white shadow-2xl flex items-center justify-center border-2 border-gold hover:scale-110 active:scale-90 transition-all group"
+                    >
+                        <svg className="w-7 h-7 group-hover:rotate-12 transition-transform" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path d="M8 10h.01M12 10h.01M16 10h.01M9 16H5a2 2 0 01-2-2V6a2 2 0 012-2h14a2 2 0 012 2v8a2 2 0 01-2 2h-5l-5 5v-5z" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
+                        </svg>
+                    </button>
+                </div>
+            );
+        };
+
+        const Navbar = ({ active, onNav }) => (
+            <nav className="fixed top-0 w-full z-40 bg-parchment/80 backdrop-blur-md border-b border-gold/30">
+                <div className="max-w-7xl mx-auto px-6 h-20 flex justify-between items-center">
+                    <span className="text-2xl font-black text-imperial-red tracking-tighter cursor-pointer hover:opacity-80 transition-opacity" onClick={() => onNav('home')}>
+                        ĐINH BỘ LĨNH
+                    </span>
+                    <div className="hidden md:flex gap-10">
+                        {['home', 'search', 'game'].map(s => (
+                            <button 
+                                key={s} 
+                                onClick={() => onNav(s)}
+                                className={`text-[10px] font-bold uppercase tracking-[0.3em] transition-all hover:text-imperial-red ${
+                                    active === s ? 'text-imperial-red border-b-2 border-imperial-red' : 'text-gray-500'
+                                }`}
+                            >
+                                {s === 'home' ? 'Trang chủ' : s === 'search' ? 'Thư viện' : 'Trò chơi'}
+                            </button>
+                        ))}
+                    </div>
+                    <button className="md:hidden text-imperial-red">
+                        <svg className="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M4 6h16M4 12h16m-7 6h7" strokeWidth="2" strokeLinecap="round"/></svg>
+                    </button>
+                </div>
+            </nav>
+        );
+
+        const Hero = ({ onExplore }) => (
+            <header className="relative h-[90vh] flex items-center justify-center overflow-hidden">
+                <div className="absolute inset-0 bg-black/50 z-10"></div>
+                <div className="absolute inset-0 bg-[url('https://holylandvietnamstudies.com/wp-content/uploads/2021/06/dinhtienhoang-sep-amb-holylandvietnamstudies.com_.jpg')] bg-cover bg-center scale-105 animate-pulse-slow"></div>
+                <div className="relative z-20 text-center px-6 max-w-4xl">
+                    <span className="text-gold text-xs font-bold tracking-[0.5em] uppercase mb-6 block animate-bounce">Vạn Thắng Vương</span>
+                    <h1 className="text-6xl md:text-8xl font-black text-white mb-8 drop-shadow-2xl">ĐINH TIÊN HOÀNG</h1>
+                    <p className="text-lg md:text-xl text-parchment/90 font-serif italic mb-12 max-w-2xl mx-auto">
+                        "Người mở nền thống nhất cho quốc gia độc lập của dân tộc Việt sau nghìn năm Bắc thuộc."
+                    </p>
+                    <button 
+                        onClick={onExplore}
+                        className="bg-imperial-red text-white px-12 py-5 font-bold uppercase tracking-widest rounded-sm hover:bg-red-800 transition-all shadow-xl hover:-translate-y-1"
+                    >
+                        Khám phá sử liệu
+                    </button>
+                </div>
+            </header>
+        );
+
+        const SearchSection = ({ onSelect }) => {
+            const [query, setQuery] = useState('');
+            const filtered = HISTORICAL_FIGURES.filter(f => f.name.toLowerCase().includes(query.toLowerCase()));
+            return (
+                <section className="py-24 px-6 bg-parchment">
+                    <div className="max-w-7xl mx-auto">
+                        <div className="text-center mb-16">
+                            <h2 className="text-4xl font-black mb-6 uppercase tracking-tighter">Thư viện Danh nhân</h2>
+                            <div className="max-w-xl mx-auto relative">
+                                <input 
+                                    className="w-full p-4 pl-12 rounded-full border-2 border-gold/20 focus:border-imperial-red focus:ring-0 outline-none shadow-inner"
+                                    placeholder="Tìm kiếm anh hùng, thi sĩ..."
+                                    value={query}
+                                    onChange={e => setQuery(e.target.value)}
+                                />
+                                <svg className="absolute left-4 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" strokeWidth="2"/></svg>
+                            </div>
+                        </div>
+                        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-8">
+                            {filtered.map(f => (
+                                <div 
+                                    key={f.id} 
+                                    className="group bg-white rounded-2xl shadow-md overflow-hidden hover:shadow-2xl transition-all cursor-pointer border border-transparent hover:border-gold/30"
+                                    onClick={() => onSelect(f)}
+                                >
+                                    <div className="h-56 overflow-hidden">
+                                        <img src={f.imageUrl} className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-700"/>
+                                    </div>
+                                    <div className="p-6">
+                                        <span className="text-[10px] font-bold text-gold uppercase tracking-widest">{f.era}</span>
+                                        <h3 className="text-xl font-bold mt-1 mb-2 group-hover:text-imperial-red transition-colors">{f.name}</h3>
+                                        <p className="text-xs text-gray-500 line-clamp-2 leading-relaxed">{f.description}</p>
+                                    </div>
+                                </div>
+                            ))}
+                        </div>
+                    </div>
+                </section>
+            );
+        };
+
+        const DetailView = ({ figure, onBack }) => (
+            <section className="py-32 px-6 max-w-5xl mx-auto animate-in fade-in duration-500">
+                <button onClick={onBack} className="text-imperial-red font-bold flex items-center gap-2 mb-10 hover:-translate-x-2 transition-transform">
+                    <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path d="M15 19l-7-7 7-7" strokeWidth="2"/></svg>
+                    QUAY LẠI
+                </button>
+                <div className="grid md:grid-cols-2 gap-12 items-start">
+                    <img src={figure.imageUrl} className="w-full rounded-3xl shadow-2xl border-8 border-white"/>
+                    <div>
+                        <span className="text-gold font-bold tracking-widest uppercase text-sm">{figure.era}</span>
+                        <h2 className="text-5xl md:text-6xl font-black mt-2 mb-6">{figure.name}</h2>
+                        <p className="text-xl leading-relaxed italic text-gray-600 border-l-4 border-gold pl-6 mb-8">
+                            {figure.description}
+                        </p>
+                        <div className="prose prose-stone text-gray-700">
+                            <p>Đây là một trong những biểu tượng sáng giá nhất trong lịch sử Việt Nam. Cuộc đời và sự nghiệp của {figure.name} gắn liền với những mốc son chói lọi, thể hiện tinh thần quật khởi và ý chí độc lập tự cường của dân tộc.</p>
+                        </div>
+                    </div>
+                </div>
+            </section>
+        );
+
+        const QuizGame = () => {
+            const [step, setStep] = useState(0);
+            const [score, setScore] = useState(0);
+            const [finished, setFinished] = useState(false);
+            const [selected, setSelected] = useState(null);
+
+            const handleAnswer = (idx) => {
+                if (selected !== null) return;
+                setSelected(idx);
+                if (idx === QUIZ_QUESTIONS[step].correctAnswer) setScore(s => s + 1);
+                
+                setTimeout(() => {
+                    if (step + 1 < QUIZ_QUESTIONS.length) {
+                        setStep(s => s + 1);
+                        setSelected(null);
+                    } else {
+                        setFinished(true);
+                    }
+                }, 1500);
+            };
+
+            return (
+                <section className="py-32 px-6 min-h-screen flex items-center justify-center bg-stone-100">
+                    <div className="w-full max-w-2xl bg-white rounded-3xl shadow-2xl border-2 border-gold overflow-hidden">
+                        {!finished ? (
+                            <div className="p-8 md:p-12">
+                                <div className="flex justify-between items-center mb-10">
+                                    <span className="text-xs font-bold text-imperial-red uppercase tracking-widest">Thử thách Sử Việt</span>
+                                    <span className="bg-gold/10 text-gold px-4 py-1 rounded-full text-xs font-bold">{step + 1} / {QUIZ_QUESTIONS.length}</span>
+                                </div>
+                                <h3 className="text-2xl font-bold mb-8 leading-tight">{QUIZ_QUESTIONS[step].question}</h3>
+                                <div className="grid gap-4">
+                                    {QUIZ_QUESTIONS[step].options.map((opt, i) => (
+                                        <button 
+                                            key={i}
+                                            onClick={() => handleAnswer(i)}
+                                            className={`w-full text-left p-4 rounded-xl border-2 transition-all font-semibold ${
+                                                selected === i 
+                                                    ? (i === QUIZ_QUESTIONS[step].correctAnswer ? 'border-green-500 bg-green-50 text-green-700' : 'border-red-500 bg-red-50 text-red-700')
+                                                    : 'border-gray-100 hover:border-gold hover:bg-stone-50'
+                                            }`}
+                                        >
+                                            {opt}
+                                        </button>
+                                    ))}
+                                </div>
+                            </div>
+                        ) : (
+                            <div className="p-12 text-center">
+                                <div className="text-6xl mb-6">🏆</div>
+                                <h2 className="text-3xl font-black mb-4">Hoàn thành thử thách!</h2>
+                                <p className="text-xl text-gray-600 mb-8">Bạn đạt được <span className="text-imperial-red font-bold">{score} / {QUIZ_QUESTIONS.length}</span> câu trả lời đúng.</p>
+                                <button onClick={() => {setStep(0); setScore(0); setFinished(false);}} className="bg-imperial-red text-white px-8 py-3 rounded-full font-bold hover:bg-red-800 transition-colors">CHƠI LẠI</button>
+                            </div>
+                        )}
+                    </div>
+                </section>
+            );
+        };
+
+        const App = () => {
+            const [section, setSection] = useState('home');
+            const [selectedFigure, setSelectedFigure] = useState(null);
+
+            const handleFigureSelect = (fig) => {
+                setSelectedFigure(fig);
+                window.scrollTo(0,0);
+            };
+
+            return (
+                <div className="flex flex-col min-h-screen">
+                    <Navbar active={section} onNav={(s) => { setSection(s); setSelectedFigure(null); }} />
+                    <main className="flex-1">
+                        {selectedFigure ? (
+                            <DetailView figure={selectedFigure} onBack={() => setSelectedFigure(null)} />
+                        ) : (
+                            <>
+                                {section === 'home' && (
+                                    <>
+                                        <Hero onExplore={() => setSection('search')} />
+                                        <section className="py-24 px-6 max-w-4xl mx-auto text-center">
+                                            <h2 className="text-4xl font-black mb-8 text-imperial-red">Hào Khí Ngàn Năm</h2>
+                                            <p className="text-lg text-gray-700 leading-relaxed mb-10">
+                                                Lịch sử Việt Nam là bản anh hùng ca về tinh thần bất khuất. Từ thuở Hùng Vương dựng nước đến những cuộc khởi nghĩa lẫy lừng của Hai Bà Trưng, Ngô Quyền và Đinh Tiên Hoàng, dân tộc ta luôn giữ vững ý chí độc lập, tự chủ.
+                                            </p>
+                                            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
+                                                <div className="p-8 bg-white shadow-lg border-t-4 border-gold">
+                                                    <h4 className="font-bold text-xl mb-4">Dựng Nước</h4>
+                                                    <p className="text-xs text-gray-500">Nền tảng từ thời đại Hùng Vương với 18 đời vua trị vì.</p>
+                                                </div>
+                                                <div className="p-8 bg-white shadow-lg border-t-4 border-imperial-red">
+                                                    <h4 className="font-bold text-xl mb-4">Thống Nhất</h4>
+                                                    <p className="text-xs text-gray-500">Đinh Tiên Hoàng dẹp loạn 12 sứ quân, xưng đế mở nền chính thống.</p>
+                                                </div>
+                                                <div className="p-8 bg-white shadow-lg border-t-4 border-gold">
+                                                    <h4 className="font-bold text-xl mb-4">Giữ Nước</h4>
+                                                    <p className="text-xs text-gray-500">Hào khí Đông A và những chiến thắng oanh liệt trên sông Bạch Đằng.</p>
+                                                </div>
+                                            </div>
+                                        </section>
+                                    </>
+                                )}
+                                {section === 'search' && <SearchSection onSelect={handleFigureSelect} />}
+                                {section === 'game' && <QuizGame />}
+                            </>
+                        )}
+                    </main>
+                    <AIChat figures={HISTORICAL_FIGURES} />
+                    <footer className="bg-stone-900 text-parchment py-16 px-6 text-center">
+                        <div className="max-w-7xl mx-auto">
+                            <h2 className="text-2xl font-black mb-6 tracking-widest">HÀO KHÍ ĐẠI CỒ VIỆT</h2>
+                            <p className="text-xs text-gray-400 max-w-xl mx-auto mb-10">Dự án bảo tồn và quảng bá giá trị lịch sử Việt Nam qua nền tảng công nghệ số hiện đại.</p>
+                            <div className="flex justify-center gap-8 mb-10">
+                                <a href="#" className="hover:text-gold transition-colors underline decoration-gold/30 underline-offset-8">Facebook</a>
+                                <a href="#" className="hover:text-gold transition-colors underline decoration-gold/30 underline-offset-8">Instagram</a>
+                                <a href="#" className="hover:text-gold transition-colors underline decoration-gold/30 underline-offset-8">YouTube</a>
+                            </div>
+                            <p className="text-[10px] text-gray-600 uppercase tracking-widest">© 2024 Design by Senior UI Developer</p>
+                        </div>
+                    </footer>
+                </div>
+            );
+        };
+
+        const root = ReactDOM.createRoot(document.getElementById('root'));
+        root.render(<App />);
+    </script>
+</body>
+</html>
